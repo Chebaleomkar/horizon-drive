@@ -77,8 +77,10 @@ steering under throttle pushed wide.
 ## Touch steering
 
 On touchscreens, Settings → Driving → Touch steering switches between the stock left/right
-buttons and an on-screen steering wheel (`tools/patches/steering-wheel.js`). The wheel turns by
-dragging around its centre; 120° is full lock, and it springs back when released. Its angle goes into
+buttons and an on-screen steering wheel (`tools/patches/steering-wheel.js`). The wheel is drawn from
+the car's own cockpit wheel (`tools/patches/wheel-svg.js` traces `Ub`): flat bottom, cognac top stripe,
+button spokes, paddles. It turns by dragging around its centre, 180° each way to full lock (a full turn
+lock to lock), and springs back when released. Its angle goes into
 the game as an analog steer value on the existing `touch:input` event, the same channel the UI uses to
 claim touch input, so physics and autopilot take-over work as they do for the buttons. The choice is
 saved with the other UI preferences in `localStorage["horizon-drive.ui"]`.

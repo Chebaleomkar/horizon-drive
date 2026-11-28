@@ -1,23 +1,15 @@
 // Touch steering choice: the stock left/right buttons, or an on-screen steering wheel.
 //
-// The wheel is turned by dragging around its centre, up to WHEEL_LOCK radians each way, and springs
-// back when released. Its angle is sent as an analog steer value (-1..1) on the game's existing
+// The wheel (drawn like the car's cockpit wheel, see wheel-svg.js) is turned by dragging around its
+// centre, up to WHEEL_LOCK radians each way, and springs back when released. Its angle is sent as an analog steer value (-1..1) on the game's existing
 // `touch:input` channel, which the input class (k5) already merges into the player's steering.
 // The choice lives in Settings → Driving → Touch steering and is saved with the other UI prefs.
 
 const { replaceOnce } = require('./util');
 
-const WHEEL_LOCK = 2.1; // ~120° of wheel rotation for full lock
+const { WHEEL_SVG } = require('./wheel-svg');
 
-const WHEEL_SVG = [
-  '<svg viewBox="0 0 100 100" aria-hidden="true">',
-  '<circle cx="50" cy="50" r="43" fill="none" stroke="#0a0e1480" stroke-width="13"/>',
-  '<circle cx="50" cy="50" r="43" fill="none" stroke="#ffffff4d" stroke-width="9"/>',
-  '<path d="M50 3v11" stroke="#ffb866" stroke-width="9"/>',
-  '<path d="M11 54h26M63 54h26M50 67v25" stroke="#ffffff52" stroke-width="7" stroke-linecap="round"/>',
-  '<circle cx="50" cy="54" r="13" fill="#0a0e1499" stroke="#ffffff59" stroke-width="2"/>',
-  '</svg>',
-].join('');
+const WHEEL_LOCK = Math.PI; // ±180°: one full turn of the wheel from left lock to right lock
 
 // Methods added to the touch controls class (iE). `this.wheel`/`this.wheelRim` are built in its
 // constructor; `this.onSteer` is set by the UI.
@@ -32,17 +24,17 @@ const WHEEL_METHODS =
   'this._wheelEnd=()=>{t&&(t=null,e.classList.remove(`is-down`),this._wheelTo(0))};' +
   'for(let k of[`pointerup`,`pointercancel`,`lostpointercapture`])e.addEventListener(k,i=>{t&&i.pointerId===t.id&&this._wheelEnd()});' +
   'e.addEventListener(`contextmenu`,e=>e.preventDefault())}' +
-  `_wheelTo(e){let t=${WHEEL_LOCK};e=Math.max(-t,Math.min(t,e)),this.wheelRot=e,this.wheelRim.style.transform=\`rotate(\${e}rad)\`,` +
+  `_wheelTo(e){let t=${WHEEL_LOCK.toFixed(4)};e=Math.max(-t,Math.min(t,e)),this.wheelRot=e,this.wheelRim.style.transform=\`rotate(\${e}rad)\`,` +
   'this.wheel.setAttribute(`aria-valuenow`,(e/t).toFixed(2)),this.onSteer?.(e/t)}';
 
 const CSS = [
-  '.hd-wheel{pointer-events:auto;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;width:148px;height:148px;display:none;position:absolute;left:calc(14px + var(--safe-left));bottom:calc(14px + var(--safe-bottom))}',
+  '.hd-wheel{pointer-events:auto;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;width:164px;height:164px;display:none;position:absolute;left:calc(12px + var(--safe-left));bottom:calc(10px + var(--safe-bottom));filter:drop-shadow(0 5px 12px #0007)}',
   '.hd-touch.is-wheel .hd-wheel{display:block}',
   '.hd-touch.is-wheel .hd-steer{display:none}',
-  '.hd-wheel__rim{width:100%;height:100%;transition:transform .22s var(--ease);filter:drop-shadow(0 6px 16px #0004)}',
+  '.hd-wheel__rim{width:100%;height:100%;transition:transform .3s var(--ease)}',
   '.hd-wheel.is-down .hd-wheel__rim{transition:none}',
   '.hd-wheel svg{width:100%;height:100%;display:block}',
-  '@media (max-width:700px),(max-height:520px){.hd-wheel{width:122px;height:122px;bottom:calc(8px + var(--safe-bottom))}}',
+  '@media (max-width:700px),(max-height:520px){.hd-wheel{width:138px;height:138px;bottom:calc(6px + var(--safe-bottom))}}',
   '.hd:not(.is-touch) .hd-row--steering{display:none}',
 ].join('');
 

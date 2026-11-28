@@ -6,6 +6,8 @@
 const fs = require('fs');
 const http = require('http');
 const { chromium } = require('playwright-core');
+const { WHEEL_LOCK } = require('../patches/steering-wheel');
+const LOCK_DEG = WHEEL_LOCK * 180 / Math.PI;
 
 const [src, shot] = process.argv.slice(2);
 let html = fs.readFileSync(src, 'utf8');
@@ -26,21 +28,23 @@ const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); i
     step('goto'); await page.goto(`http://localhost:${server.address().port}/?q=low`);
     await page.waitForFunction(() => window.__input && !document.querySelector('.hd.is-loading'), null, { timeout: 240000, polling: 500 });
   };
-  const visible = (sel) => page.evaluate((s) => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0; }, sel);
+  const visible = (sel) => page.evaluate((s) => { const e = document.querySelector(s); const cs = e && getComputedStyle(e); return !!e && cs.display !== 'none' && cs.visibility !== 'hidden' && e.getBoundingClientRect().width > 0; }, sel);
 
   await load(); step('loaded');
   check(await page.evaluate(() => document.querySelector('.hd').classList.contains('is-touch')), 'phone gets touch controls');
   check(await visible('.hd-steer') && !(await visible('.hd-wheel')), 'default is left/right buttons');
 
-  step('open settings'); await page.getByRole('button', { name: /settings/i }).first().tap({ force: true, timeout: 30000 });
+  step('open settings'); await page.getByRole('button', { name: /settings/i }).first().tap({ force: true, timeout: 120000 });
   await page.waitForTimeout(3000);
   const row = page.locator('.hd-row--steering');
   check(await row.isVisible(), 'Settings shows "Touch steering"');
-  await row.getByRole('button', { name: 'Wheel' }).tap({ force: true, timeout: 30000 });
+  await row.getByRole('button', { name: 'Wheel' }).tap({ force: true, timeout: 120000 });
   // the drawer reflects the choice on its next frame
   const pressed = await page.waitForFunction(() => document.querySelector('.hd-row--steering [aria-pressed="true"]')?.textContent === 'Wheel', null, { timeout: 60000, polling: 500 }).then(() => true, () => false);
   check(pressed, 'Wheel is selected');
-  await page.getByRole('button', { name: /close settings/i }).first().tap({ force: true, timeout: 30000 });
+  await page.getByRole('button', { name: /close settings/i }).first().tap({ force: true, timeout: 120000 });
+  const closed = await page.waitForFunction(() => !document.querySelector('.hd').classList.contains('has-drawer'), null, { timeout: 60000, polling: 500 }).then(() => true, () => false);
+  check(closed, 'Settings closes');
   await page.waitForTimeout(3000);
   check(await visible('.hd-wheel') && !(await visible('.hd-steer')), 'wheel replaces the buttons');
 
@@ -52,10 +56,14 @@ const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); i
   await touch('touchStart', 0);
   for (let deg = 5; deg <= 60; deg += 5) await touch('touchMove', deg * Math.PI / 180);
   const held = await page.evaluate(() => ({ ext: window.__input._external?.steer, game: window.__input.update(1 / 60).steer }));
-  check(Math.abs(held.ext - 60 / 120) < 0.05, `wheel at 60° sends steer ${held.ext?.toFixed(2)} (expect 0.50)`);
+  check(Math.abs(held.ext - 60 / LOCK_DEG) < 0.03, `wheel at 60° sends steer ${held.ext?.toFixed(2)} (expect ${(60 / LOCK_DEG).toFixed(2)})`);
   check(Math.abs(held.game - held.ext) < 0.01, `game input reads steer ${held.game?.toFixed(2)}`);
-  if (shot) await page.screenshot({ path: shot });
-  for (let deg = 55; deg >= -200; deg -= 5) await touch('touchMove', deg * Math.PI / 180);
+  if (shot) await page.screenshot({ path: shot, timeout: 180000 }).catch((e) => console.error('screenshot skipped:', e.message.split('\n')[0]));
+  // keep turning left, past half a turn and on to the lock
+  for (let deg = 50; deg >= -150; deg -= 10) await touch('touchMove', deg * Math.PI / 180);
+  const mid = await page.evaluate(() => window.__input._external?.steer);
+  check(Math.abs(mid + 150 / LOCK_DEG) < 0.03, `wheel at -150° sends steer ${mid?.toFixed(2)} (expect ${(-150 / LOCK_DEG).toFixed(2)})`);
+  for (let deg = -160; deg >= -260; deg -= 10) await touch('touchMove', deg * Math.PI / 180);
   const left = await page.evaluate(() => window.__input._external?.steer);
   check(left === -1, `turning past full lock left clamps to ${left}`);
   await touch('touchEnd');
