@@ -1,16 +1,7 @@
-#!/usr/bin/env node
-// Rewrites the car-handling constants inside the minified bundle.
-//
-// The game ships as one minified index.html with no published source, so tuning is done by
-// exact-string replacement on the bundle. Each knob below names one anchor in the bundle,
-// its original value, and the value we ship. Every anchor must occur exactly once, so a
-// changed bundle fails loudly instead of being half-patched.
-//
-// usage: node tools/handling-patch.js <in.html> <out.html> [overrides.json | 'stock']
-//   overrides.json: { "knob": value, ... } applied on top of TUNED
-//   'stock'       : write the original values (useful as an A/B baseline)
+// Car-handling constants inside the minified bundle. Each knob names one anchor in the bundle,
+// its upstream value, and the value we ship. Applied by tools/build.js.
 
-const fs = require('fs');
+const { replaceOnce } = require('./util');
 
 // [name, anchor template, stock value, tuned value, what it does]
 const KNOBS = [
@@ -63,22 +54,13 @@ function render(values) {
   return out;
 }
 
-function patch(html, values) {
-  for (const [name, from, to] of render(values)) {
-    const n = html.split(from).length - 1;
-    if (n !== 1) throw new Error(`anchor for ${name} found ${n} times: ${from}`);
-    html = html.replace(from, () => to);
-  }
+// values: { knob: number } for every knob; see defaults()
+function apply(html, values) {
+  for (const [name, from, to] of render(values)) html = replaceOnce(html, from, to, name);
   return html;
 }
 
-if (require.main === module) {
-  const [inp, out, arg] = process.argv.slice(2);
-  if (!inp || !out) { console.error('usage: handling-patch.js <in.html> <out.html> [overrides.json|stock]'); process.exit(2); }
-  const values = Object.fromEntries(KNOBS.map(([n, , stock, tuned]) => [n, arg === 'stock' ? stock : tuned]));
-  if (arg && arg !== 'stock') Object.assign(values, JSON.parse(fs.readFileSync(arg, 'utf8')));
-  fs.writeFileSync(out, patch(fs.readFileSync(inp, 'utf8'), values));
-  console.log(Object.entries(values).map(([k, v]) => `${k}=${v}`).join(' '));
-}
+const defaults = (which = 'tuned') =>
+  Object.fromEntries(KNOBS.map(([n, , stock, tuned]) => [n, which === 'stock' ? stock : tuned]));
 
-module.exports = { KNOBS, patch };
+module.exports = { KNOBS, apply, defaults };

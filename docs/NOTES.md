@@ -29,17 +29,18 @@ Frame loop (inside `fE`): input or autopilot produces `{throttle, brake, steer, 
 
 ## Handling
 
-`tools/handling-patch.js` lists every handling knob: its anchor in the bundle, the upstream value and
-ours. Always apply it to the **upstream** file, because the anchors contain the upstream values:
+`index.html` is generated: `tools/build.js` takes upstream's bundle and applies every patch in
+`tools/patches/`. Patches are exact-string edits that must each match once, so they target upstream
+text. Don't hand-edit `index.html`; change a patch and rebuild.
 
 ```sh
-git show upstream/main:index.html > /tmp/stock.html
-node tools/handling-patch.js /tmp/stock.html index.html               # our tuning
-node tools/handling-patch.js /tmp/stock.html index.html my.json       # our tuning + your overrides
-node tools/handling-patch.js /tmp/stock.html /tmp/stock-copy.html stock
+node tools/build.js                       # upstream/main + all patches → index.html
+node tools/build.js --handling my.json    # override handling knobs
+node tools/build.js --handling stock      # upstream handling, other patches kept
 ```
 
-`my.json` is e.g. `{"yawInertia": 2200, "keySteerIn": 6}`.
+`tools/patches/handling.js` lists every handling knob: its anchor in the bundle, the upstream value
+and ours. `my.json` looks like `{"yawInertia": 2200, "keySteerIn": 6}`.
 
 ### Measuring
 
@@ -50,6 +51,7 @@ without throttle), a lane-change tap, a slalom, a handbrake turn and two minutes
 
 ```sh
 npm i --no-save playwright-core
+node tools/build.js --handling stock --out /tmp/stock.html
 node tools/test/handling.js /tmp/stock.html
 node tools/test/handling.js index.html
 ```
@@ -71,6 +73,17 @@ Why it felt slow upstream: the keyboard took about half a second to reach full s
 angle limit shrinks with 1/v² so there was little authority at speed, the stability controller held
 yaw rate to a strongly understeering target, and 36% of the drive went to the front tyres, so
 steering under throttle pushed wide.
+
+## Touch steering
+
+On touchscreens, Settings → Driving → Touch steering switches between the stock left/right
+buttons and an on-screen steering wheel (`tools/patches/steering-wheel.js`). The wheel turns by
+dragging around its centre; 120° is full lock, and it springs back when released. Its angle goes into
+the game as an analog steer value on the existing `touch:input` event, the same channel the UI uses to
+claim touch input, so physics and autopilot take-over work as they do for the buttons. The choice is
+saved with the other UI preferences in `localStorage["horizon-drive.ui"]`.
+
+`node tools/test/touch-steering.js index.html` checks it on an emulated phone.
 
 ## Adding more cars
 
